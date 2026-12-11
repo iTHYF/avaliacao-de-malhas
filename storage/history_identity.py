@@ -45,6 +45,7 @@ def _slug(valor):
     return re.sub(r"[^a-z0-9]+", "_", texto).strip("_")[:28] or "sem_nome"
 
 
+# Defino o nome do arquivo de histórico a partir dos dados da malha.
 def caminho_historico(responsavel, nome_malha, K, tau, T):
     responsavel = _texto(responsavel, "Responsavel")
     nome_malha = _texto(nome_malha, "Nome da malha")

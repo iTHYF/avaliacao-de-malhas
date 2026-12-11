@@ -40,6 +40,7 @@ class AvaliadorPID:
         self.t_ensaio = np.arange(0, self.t_duracao, self.Ts)
         self.dt = self.Ts
 
+        # Aqui monto os degraus do setpoint que serão usados no ensaio.
         self.sp_desvio = gerar_sp_desvio(self.t_ensaio, self.sentido_teste, self.t_estab, self.amp_degrau, self.int_testes)
         self.sp_ensaio = self.sp_desvio + self.setpoint
         self.segmentos = self._identificar_segmentos()
@@ -49,6 +50,7 @@ class AvaliadorPID:
                 "Aumente a duração máxima ou reduza o intervalo entre testes."
             )
 
+        # Construção do modelo contínuo da planta, ainda sem atraso.
         if self.tipo_planta == 1:
             self.planta_cont_sem_atraso = ct.tf([self.K], [self.tau, 1.0])
         elif self.tipo_planta == 2:
@@ -56,6 +58,7 @@ class AvaliadorPID:
         else:
             raise ValueError("Tipo de planta inválido.")
 
+    # Separo cada degrau em uma janela para calcular os índices.
     def _identificar_segmentos(self):
         if len(self.t_ensaio) < 2:
             return []
@@ -111,26 +114,29 @@ class AvaliadorPID:
     def calcular_indices(self, Kp, Ki, Kd, num_repeticoes=1):
         if not isinstance(num_repeticoes, (int, np.integer)) or num_repeticoes < 1:
             raise ValueError("num_repeticoes deve ser um inteiro positivo.")
+        # Montagem do PID discreto para esta sintonia.
         controlador_disc, PI_disc = criar_controlador_pid(Kp, Ki, Kd, self.Ts)
+        # Discretização da planta pelo método ZOH.
         planta_disc_sem_atraso = ct.sample_system(self.planta_cont_sem_atraso, self.Ts, method='zoh')
         atraso_disc = obter_atraso_discreto(self.T, self.Ts)
 
+        # Incluo o atraso discreto na planta.
         planta_disc = planta_disc_sem_atraso * atraso_disc
 
         planta_ss = ct.ss(planta_disc)
         controlador_ss = ct.ss(controlador_disc)
         PI_ss = ct.ss(PI_disc)
 
+        # Aqui monto a malha fechada e verifico a estabilidade pelos polos.
         sys_feedback = ct.feedback(planta_ss, controlador_ss)
-        # Estabilidade linear discreta, independente da escala da PV/MV.
-        # Não substitui uma análise de robustez nem detecta toda instabilidade
-        # interna em realizações não mínimas.
         polos = ct.poles(sys_feedback)
         if not np.all(np.isfinite(polos)) or np.any(np.abs(polos) >= 1.0):
             return self._resultado_instavel()
+        # Função de transferência da referência para a saída (PV).
         malha_y = PI_ss * sys_feedback
 
         sys_feedback_u = ct.feedback(1, controlador_ss * planta_ss)
+        # Função de transferência da referência para o controle (MV).
         malha_u = PI_ss * sys_feedback_u
 
         chaves_metricas = [
@@ -149,11 +155,11 @@ class AvaliadorPID:
         sem_acomodacao_total = 0
         sem_subida_total = 0
 
-        # Sem ruído, cada repetição produziria a mesma resposta: simular uma vez.
-        # A interface num_repeticoes é preservada para compatibilidade.
         for rep in range(1):
             try:
+                # Simulação da resposta da planta aos degraus do SP.
                 _, y_desvio = ct.forced_response(malha_y, self.t_ensaio, U=self.sp_desvio)
+                # Simulação do sinal de controle para os mesmos degraus.
                 _, u_desvio = ct.forced_response(malha_u, self.t_ensaio, U=self.sp_desvio)
 
             except Exception as exc:
@@ -192,14 +198,13 @@ class AvaliadorPID:
                 if efetivo["fim"] - efetivo["inicio"] < 2:
                     continue
                 if efetivo["fim"] < seg["fim"]:
-                    # A parada antecipada não transforma uma janela parcial
-                    # em completa; preserve o critério original.
                     efetivo["completo"] = False
                 segmentos_efetivos.append(efetivo)
             segmentos_completos = [seg for seg in segmentos_efetivos if seg["completo"]]
             if not segmentos_completos:
                 raise ValueError("Sem janelas completas no horizonte efetivo da avaliação.")
 
+            # Analiso cada janela: parcial só entra na segurança; completa entra nos índices.
             for seg in segmentos_efetivos:
                 sl = slice(seg["inicio"], seg["fim"])
                 y_seg = y_abs[sl]
@@ -218,6 +223,7 @@ class AvaliadorPID:
                 if not seg["completo"]:
                     continue
 
+                # Cálculo do overshoot, acomodação, subida e erro de regime.
                 overshoot, t_acomodacao, t_subida, erro_regime, acomodou, subida_observada = calcular_indices_temporais(
                     y_seg, seg["sp_inicial"], sp_final, e_seg,
                     t_seg, self.tolerancia_rp, retornar_acomodacao=True, retornar_subida=True
@@ -226,9 +232,11 @@ class AvaliadorPID:
                     sem_subida_total += 1
                 if not acomodou:
                     sem_acomodacao_total += 1
+                # Cálculo das variâncias de PV/MV e dos cruzamentos do SP.
                 var_saida, var_controle, cruzamentos = calcular_indices_oscilacao(
                     y_seg, sp_final, u_seg
                 )
+                # Cálculo dos quatro índices integrais do erro.
                 iae, ise, itae, itse = calcular_indices_integrais(e_seg, t_seg, self.dt)
 
                 total_indices["IAE"] += iae
@@ -247,6 +255,7 @@ class AvaliadorPID:
             u_ensaio_acumulado += u_abs
 
         divisor = len(segmentos_completos)
+        # Resultado final: média dos índices nas janelas completas.
         resultado_medio = {k: v / divisor for k, v in total_indices.items()}
         resultado_medio["Overshoot_Seguranca"] = overshoot_seguranca
         resultado_medio["Segmentos_Completos"] = len(segmentos_completos)
@@ -266,6 +275,7 @@ class AvaliadorPID:
 
         y_avaliado = y_medio[:idx_parada]
         u_avaliado = u_medio[:idx_parada]
+        # Guardo os extremos da PV/MV para verificar os limites operacionais.
         resultado_medio["Esforco_Maximo"] = np.max(np.abs(u_avaliado))
         resultado_medio["PV_Max"] = np.max(y_avaliado)
         resultado_medio["PV_Min"] = np.min(y_avaliado)

@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 
+# Leitura e gravação das abas do histórico no Excel.
 class ExcelRepository:
     COLUNAS_NUMERICAS = {
         "Avaliacoes": ["Ponto_Operacao_SP"],
@@ -70,8 +71,6 @@ class ExcelRepository:
                 continue
 
             try:
-                # Converte NamedSignal e arrays escalares
-                # em valores Python comuns.
                 valores = [
                     self._normalizar_valor_numerico(valor)
                     for valor in df[coluna].tolist()
@@ -82,7 +81,6 @@ class ExcelRepository:
                     index=df.index
                 )
 
-                # Valida e converte a coluna para numeros.
                 df[coluna] = pd.to_numeric(
                     serie,
                     errors="raise"
@@ -97,6 +95,7 @@ class ExcelRepository:
 
         return df
 
+    # Salvo o histórico em um arquivo temporário antes de substituir o anterior.
     def save_history(self, new_dfs_dict):
         existing_data = self.get_existing_data()
         final_data = {}
@@ -117,8 +116,6 @@ class ExcelRepository:
             else:
                 final_data[sheet_name] = new_df.copy()
 
-        # Garante que os valores destinados ao Excel
-        # sejam realmente numericos.
         for sheet_name, df in final_data.items():
             final_data[sheet_name] = (
                 self._garantir_tipos_numericos(
@@ -145,14 +142,11 @@ class ExcelRepository:
                             index=False
                         )
 
-                # Confere se o arquivo pode ser lido.
                 pd.read_excel(
                     temp_filepath,
                     sheet_name=None
                 )
 
-                # Substitui o destino somente depois
-                # da gravacao bem-sucedida.
                 os.replace(
                     temp_filepath,
                     self.filepath

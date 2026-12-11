@@ -1,6 +1,7 @@
 import numpy as np
 
 def calcular_indices_temporais(y, sp_inicial, sp_final, e, t, tolerancia_rp, retornar_acomodacao=False, retornar_subida=False):
+    # Overshoot: ultrapassagem percentual em relação à amplitude do degrau.
     delta_sp = sp_final - sp_inicial
     if delta_sp != 0:
         if delta_sp > 0:
@@ -10,6 +11,7 @@ def calcular_indices_temporais(y, sp_inicial, sp_final, e, t, tolerancia_rp, ret
     else:
         overshoot = 0.0
 
+    # Tempo de acomodação: verifico quando a saída fica dentro da banda.
     band = tolerancia_rp * abs(sp_final)
     idx_fora_banda = np.where(np.abs(e) > band)[0]
     
@@ -23,6 +25,7 @@ def calcular_indices_temporais(y, sp_inicial, sp_final, e, t, tolerancia_rp, ret
         t_acomodacao = t[idx_fora_banda[-1] + 1] - t[0]
         acomodou = True
 
+    # Tempo de subida: intervalo entre 10% e 90% da mudança no SP.
     subida_observada = True
     try:
         y10 = sp_inicial + 0.1 * delta_sp
@@ -37,11 +40,10 @@ def calcular_indices_temporais(y, sp_inicial, sp_final, e, t, tolerancia_rp, ret
             
         t_subida = t[idx90] - t[idx10]
     except IndexError:
-        # Penalidade finita explícita, NÃO uma medição de tempo de subida.
-        # Um horizonte completo é conservador e mantém o formato numérico do Score.
         subida_observada = False
         t_subida = (t[-1] - t[0]) + (t[1] - t[0])
         
+    # Erro de regime: diferença entre o SP final e a média da saída no fim.
     tamanho_cauda = max(1, int(len(y) * 0.05))
     y_cauda = np.mean(y[-tamanho_cauda:])
     erro_regime = np.abs(sp_final - y_cauda)

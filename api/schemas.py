@@ -40,6 +40,7 @@ class LimitesOperacionais(BaseModel):
                 raise ValueError("Os limites inferiores devem ser menores que os superiores.")
         return self
 
+# Regras de entrada dos parâmetros da planta.
 class PlantaFisica(BaseModel):
     tipo_planta: TipoPlanta
     K: float = Field(..., allow_inf_nan=False)
@@ -49,6 +50,7 @@ class PlantaFisica(BaseModel):
     SP: float = Field(..., allow_inf_nan=False)
     MV0: float = Field(..., allow_inf_nan=False)
 
+# Regras de entrada dos parâmetros de simulação.
 class ConfiguracaoEnsaio(BaseModel):
     amp_degrau: float = Field(..., gt=0, allow_inf_nan=False)
     sentido_teste: SentidoTeste
@@ -73,6 +75,7 @@ class PIDConfig(BaseModel):
     Ki: float = Field(..., allow_inf_nan=False)
     Kd: float = Field(..., allow_inf_nan=False)
 
+# Dados completos recebidos pela API, incluindo a lista de PIDs.
 class AvaliacaoRequest(BaseModel):
     malha: MalhaInfo
     limites: LimitesOperacionais

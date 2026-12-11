@@ -59,6 +59,7 @@ def _montar_resposta_api(ranking_interno: list, req_controladores: list, lista_i
 
     return AvaliacaoResponse(ranking=ranking_api, metricas=metricas_api)
 
+# A API usa a mesma simulação e o mesmo ranking do terminal.
 def avaliar_controladores(req: AvaliacaoRequest, *, retornar_detalhes: bool = False) -> AvaliacaoResponse:
     decisor = DecisorDeMetricas()
     pesos = decisor.obter_pesos(
@@ -90,10 +91,12 @@ def avaliar_controladores(req: AvaliacaoRequest, *, retornar_detalhes: bool = Fa
     lista_pids_dicts = []
     
     for pid in req.controladores:
+        # Calculo os indicadores de cada controlador informado na API.
         ind_brutos = avaliador.calcular_indices(pid.Kp, pid.Ki, pid.Kd, req.ensaio.num_repeticoes)
         lista_indices_brutos.append(ind_brutos)
         lista_pids_dicts.append({"id": pid.id, "Kp": pid.Kp, "Ki": pid.Ki, "Kd": pid.Kd})
         
+    # Classifico os PIDs com as mesmas restrições e pesos.
     ranking_interno, lista_indices_normalizados = avaliar_ranking(
         lista_pids_dicts, lista_indices_brutos, pesos,
         req.limites.limite_overshoot, req.limites.limite_esforco,

@@ -6,6 +6,7 @@ import pandas as pd
 from storage.history_identity import caminho_historico
 
 
+# Consulta o histórico e reúne os dados das avaliações salvas.
 class HistoryQueryService:
 
     def caminho(self, responsavel, nome_malha, K, tau, T):
@@ -94,7 +95,6 @@ class HistoryQueryService:
                 "Planilha com campos de identificacao ausentes."
             )
 
-        # Confere se todas as avaliacoes pertencem ao grupo.
         for registro in self._linhas(avaliacoes):
             responsavel_salvo = str(
                 registro.get("Responsavel") or ""

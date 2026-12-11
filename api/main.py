@@ -16,6 +16,7 @@ app = FastAPI(title="API de Avaliação de Malhas PID")
 def home():
     return {"status": "ok"}
 
+# Rota que devolve os indicadores e o ranking em JSON.
 @app.post("/api/v1/evaluate", response_model=AvaliacaoResponse)
 def evaluate_pids(request: AvaliacaoRequest):
     try:
@@ -28,6 +29,7 @@ def evaluate_pids(request: AvaliacaoRequest):
         )
 
 
+# Rota que gera o relatório PDF da avaliação.
 @app.post(
     "/api/v1/evaluate/pdf", response_class=Response,
     responses={200: {"content": {"application/pdf": {}}, "description": "Relatório PDF"}},
@@ -66,6 +68,7 @@ def evaluate_pids_pdf(request: AvaliacaoRequest):
             detail="Falha ao gerar a avaliacao e o relatorio PDF."
         ) from erro
 
+# Consulta as avaliações salvas no Excel.
 @app.get("/api/v1/historico/avaliacoes")
 def listar_historico(
     responsavel: str,

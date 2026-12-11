@@ -1,5 +1,6 @@
 import numpy as np
 
+# Monto o perfil de degraus positivos e negativos usado nas simulações.
 def gerar_sp_desvio(t_ensaio, sentido_teste, t_estab, amp_degrau, int_testes):
     sp_desvio = np.zeros_like(t_ensaio)
 

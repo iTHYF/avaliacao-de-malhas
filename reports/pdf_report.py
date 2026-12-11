@@ -81,7 +81,6 @@ def _p(texto, estilo):
     return Paragraph(escape(_texto(texto)).replace("\n", "<br/>"), estilo)
 
 
-
 def _tabela(dados, larguras, estilos, titulo=None):
     linhas = [[_p(v, estilos["cabecalho"]) for v in dados[0]]]
 
@@ -109,12 +108,10 @@ def _tabela(dados, larguras, estilos, titulo=None):
     return tabela
 
 
-
 def _titulo_secao(story, texto, estilos):
     story.append(Spacer(1, 11))
     story.append(_p(texto, estilos["secao"]))
     story.append(Spacer(1, 5))
-
 
 
 def _pagina(canvas, doc):
@@ -134,6 +131,7 @@ def _pagina(canvas, doc):
     canvas.restoreState()
 
 
+# Defino a pasta e o nome do PDF gerado.
 def caminho_pdf(nome_malha="avaliacao_pid", pasta=None):
     pasta = Path(pasta) if pasta is not None else RAIZ_PROJETO / "relatorios"
     pasta.mkdir(parents=True, exist_ok=True)
@@ -172,6 +170,7 @@ def gerar_relatorio_pdf(dados, destino=None, figura=None):
     return destino
 
 
+# Monto o relatório com dados da planta, ranking, indicadores e gráficos.
 def gerar_relatorio_pdf_bytes(dados, figura=None):
     """Retorna PDF em bytes, apropriado a uma resposta HTTP."""
     normal, bold = _fontes()
@@ -343,6 +342,7 @@ def gerar_relatorio_pdf_bytes(dados, figura=None):
             Spacer(1, 9),
         ]))
 
+    # Uso os valores normalizados já calculados, quando disponíveis.
     norm = dados.get("lista_indices_normalizados")
     if norm is None:
         norm = _normalizados(ranking, pids, brutos, pesos)
@@ -379,6 +379,7 @@ def gerar_relatorio_pdf_bytes(dados, figura=None):
     return buffer.getvalue()
 
 
+# Gero os gráficos da PV, MV e Score para o relatório da API.
 def criar_figura_api(dados):
     from matplotlib.figure import Figure
 

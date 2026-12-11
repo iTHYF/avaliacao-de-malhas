@@ -18,6 +18,7 @@ METODOS = (
     "Cohen-Coon PID (curva de reacao)",
 )
 
+# Plantas de referência e ganhos já definidos para os testes automáticos.
 def obter_configuracoes_plantas():
 
     return {
@@ -114,6 +115,7 @@ def obter_configuracoes_plantas():
     }
 
 
+# Dados usados para reproduzir o estudo de caso Wood-Berry G22.
 def obter_teste_original_woodberry():
     return {
             "desc": "Estudo de Caso: Coluna de Wood-Berry (5 PIDs Graduais)",
@@ -182,6 +184,7 @@ def configurar_benchmark(planta, responsavel):
     }
 
 
+# Executo uma planta e um conjunto de PIDs pré-configurados.
 def executar_sistema_automatico():
     print("="*80)
     print(f"{'AVALIAÇÃO MULTICRITÉRIO DE PID (TESTES PRÉ-CONFIGURADOS)':^80}")
@@ -269,6 +272,7 @@ def executar_sistema_automatico():
         raise ValueError("Quantidade de metodos diferente da de controladores.")
 
     decisor = DecisorDeMetricas()
+    # Calculo os pesos a partir das preferências do teste.
     pesos = decisor.obter_pesos(ov, comp, atu, trans, perm)
 
     lista_pids = []
@@ -276,6 +280,7 @@ def executar_sistema_automatico():
     avaliador = AvaliadorPID(K, tau, T, SP, tempo_amostragem, tipo_planta, zeta, t_duracao_max, amp_degrau, t_estabilizacao, intervalo_testes, tolerancia_rp, sentido_teste, criterio_parada, MV0=MV0)
 
     for i, (kp, ki, kd) in enumerate(cfg["pids"]):
+        # Aqui são calculados os 11 índices de cada PID.
         ind_brutos = avaliador.calcular_indices(kp, ki, kd, num_repeticoes)
         lista_pids.append({
             "id": i + 1, "Kp": kp, "Ki": ki, "Kd": kd,
@@ -311,6 +316,7 @@ def executar_sistema_automatico():
 
     print("=" * 75)
     
+    # Normalização, restrições e cálculo do Score ficam no módulo de ranking.
     ranking, lista_indices_normalizados = avaliar_ranking(
         lista_pids, lista_indices_brutos, pesos, limite_overshoot,
         limite_esforco, faixa_operacional, limites_mv

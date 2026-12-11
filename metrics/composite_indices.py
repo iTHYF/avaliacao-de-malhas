@@ -19,6 +19,7 @@ class DecisorDeMetricas:
         ]
 
 
+        # Matriz W: relaciona cada resposta do questionário aos 11 indicadores.
         self.W = np.array([
             [0.2, 0.4, 0.8,  0.8, 0.2, 0.5,  0.5, 0.2,  0.5, 0.3, 0.1,  0.8, 0.2, 0.1],  # IAE
 
@@ -51,6 +52,7 @@ class DecisorDeMetricas:
         p_transitorio,
         p_permanente
     ):
+        # Marco as alternativas escolhidas para calcular a importância de cada índice.
         x = np.zeros(14)
 
         x[p_overshoot - 1] = 1.0
@@ -61,6 +63,7 @@ class DecisorDeMetricas:
 
         pesos_brutos = np.dot(self.W, x)
 
+        # Normalização dos pesos: a soma precisa ser igual a 1.
         pesos_normalizados = pesos_brutos / np.sum(pesos_brutos)
 
         return dict(zip(self.nomes_indices, pesos_normalizados))

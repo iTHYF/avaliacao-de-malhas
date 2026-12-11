@@ -6,6 +6,7 @@ from storage.history_identity import RAIZ_PROJETO
 from storage.history_query_service import HistoryQueryService
 
 
+# Menu para procurar e consultar as avaliações do histórico Excel.
 def consultar_historico():
 
     print("\n========== HISTORICO DE AVALIACOES ==========")

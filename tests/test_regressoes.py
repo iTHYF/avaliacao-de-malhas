@@ -6,6 +6,7 @@ from metrics.ranking import avaliar_ranking
 from api.schemas import PlantaFisica, LimitesOperacionais, AvaliacaoRequest
 
 
+# Testes dos índices, incluindo subida não atingida e degrau negativo.
 class TesteIndicadores(unittest.TestCase):
     def test_subida_atingida(self):
         t = np.arange(5., dtype=float)
@@ -32,6 +33,7 @@ class TesteIndicadores(unittest.TestCase):
         self.assertEqual(o[2], 3.)
 
 
+# Testes da normalização, do Score e dos bloqueios.
 class TesteRanking(unittest.TestCase):
     def setUp(self):
         self.pids = [dict(id=i, Kp=1., Ki=0., Kd=0.) for i in (1, 2, 3)]
@@ -65,6 +67,7 @@ class TesteRanking(unittest.TestCase):
         with self.assertRaises(ValueError): self.ranking()
 
 
+# Testes para impedir parâmetros inválidos na API.
 class TesteAPISchemas(unittest.TestCase):
     def test_tempo_negativo(self):
         with self.assertRaises(ValueError):

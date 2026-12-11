@@ -13,6 +13,7 @@ def avaliar_ranking(pids, indices, pesos, limite_overshoot, limite_esforco,
     if len({p["id"] for p in pids}) != len(pids):
         raise ValueError("Os identificadores dos PIDs devem ser únicos.")
 
+    # Primeiro verifico os limites; um PID reprovado não concorre ao ranking.
     def situacao(r):
         if r.get("status_simulacao") == "instavel":
             return "Instável"
@@ -36,16 +37,18 @@ def avaliar_ranking(pids, indices, pesos, limite_overshoot, limite_esforco,
             score = 1.0
         else:
             valores = {}
+            # Normalização Min-Max de cada índice, usando só os PIDs aprovados.
             for nome in pesos:
                 amostra = np.asarray([indices[j][nome] for j in aprovados], dtype=float)
                 minimo, maximo = np.min(amostra), np.max(amostra)
-                # Não ampliar diferenças atribuíveis apenas ao arredondamento.
                 escala = max(abs(minimo), abs(maximo), 1.0)
                 valores[nome] = (0.0 if np.isclose(maximo, minimo, rtol=1e-12,
                                                   atol=1e-14 * escala) else
                                  float(np.clip((res[nome]-minimo)/(maximo-minimo), 0.0, 1.0)))
+            # Score J: soma dos índices normalizados multiplicados pelos pesos.
             score = float(sum(valores[nome] * pesos[nome] for nome in pesos))
         normalizados.append(valores)
         ranking.append({**pid, "score": score, "status": status})
+    # Ordeno os aprovados do menor para o maior Score.
     ranking.sort(key=lambda r: (r["status"] != "Aprovado", r["score"]))
     return ranking, normalizados

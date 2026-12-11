@@ -24,6 +24,7 @@ def gerar_explicacao(ov, comp, atu, trans, perm, pesos):
 
     return "\n".join([f" - {item}" for item in explicacoes])
 
+# Execução manual: aqui entram os dados da planta, do ensaio e dos PIDs.
 def executar_sistema():
     print("="*80)
     print(f"{'SELEÇÃO E OTIMIZAÇÃO DE CONTROLADORES PID':^80}")
@@ -84,6 +85,7 @@ def executar_sistema():
     trans = int(input("\n4. Como deve ser a resposta no regime transitório?\n[1] Suave, sem oscilação  [2] Balanceada  [3] Agressiva\nResposta: "))
     perm = int(input("\n5. Qual a importância do erro de regime permanente?\n[1] Intolerável  [2] Pouco tolerado  [3] Tolerado\nResposta: "))
 
+    # Uso o questionário para obter os pesos dos indicadores.
     decisor = DecisorDeMetricas()
     pesos = decisor.obter_pesos(ov, comp, atu, trans, perm)
 
@@ -99,6 +101,7 @@ def executar_sistema():
         ki = float(input(f" Ki: "))
         kd = float(input(f" Kd: "))
 
+        # Simulo cada controlador e recebo os 11 índices calculados.
         ind_brutos = avaliador.calcular_indices(kp, ki, kd, num_repeticoes)
 
         lista_pids.append({"id": i+1, "Kp": kp, "Ki": ki, "Kd": kd})
@@ -108,6 +111,7 @@ def executar_sistema():
         print("\n[Erro] O ranqueamento exige ao menos 2 PIDs para cálculo da normalização.")
         return
 
+    # Aplico os limites, normalizo os índices e calculo o ranking.
     ranking, lista_indices_normalizados = avaliar_ranking(
         lista_pids, lista_indices_brutos, pesos, limite_overshoot,
         limite_esforco, faixa_operacional, limites_mv
@@ -125,6 +129,7 @@ def executar_sistema():
         "lista_pids": lista_pids, "pesos": pesos
     }
     
+    # Salvo a avaliação no histórico Excel.
     try:
         service = HistoryService()
         service.salvar_avaliacao(dados_app)
@@ -192,10 +197,10 @@ def executar_sistema():
         print(gerar_explicacao(ov, comp, atu, trans, perm, pesos))
         print("*"*70 + "\n")
 
+    # Gráficos da PV, do esforço de controle e do Score final.
     plt.style.use('seaborn-v0_8-whitegrid')
     fig = plt.figure(figsize=(14, 10))
 
-    # 1. Gráfico da Resposta ao Ensaio
     ax1 = plt.subplot(2, 2, 1)
     ax1.step(lista_indices_brutos[0]["t_ensaio"], lista_indices_brutos[0]["sp_ensaio"],
              color='black', linestyle='--', label=f'Perfil de Setpoint', linewidth=2, where='post')
@@ -259,6 +264,7 @@ def executar_sistema():
         "faixa_mv": limites_mv,
     }
     try:
+        # Geração do relatório PDF com os resultados da avaliação.
         destino_pdf = gerar_relatorio_pdf(dados_pdf, figura=fig)
         print(f"\n[PDF] Relatorio salvo em: {destino_pdf}")
     except Exception as erro:

@@ -22,6 +22,7 @@ class HistoryService:
         if kd == 0: return "PI"
         return "PID"
 
+    # Organizo e salvo no Excel os dados da malha, PIDs, índices e pesos.
     def salvar_avaliacao(self, dados_app):
         K = float(dados_app.get("K", 0.0))
         tau = float(dados_app.get("tau", 0.0))
@@ -77,7 +78,6 @@ class HistoryService:
         lista_pids = dados_app["lista_pids"]
         pesos = dados_app["pesos"]
 
-        # O ranking pode estar ordenado por Score e ter IDs nao sequenciais.
         if len(lista_pids) != len(lista_indices_brutos):
             raise ValueError("Quantidade de PIDs diferente da quantidade de resultados brutos.")
         indices_por_id = {}
