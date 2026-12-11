@@ -1,6 +1,6 @@
 import numpy as np
 
-def calcular_indices_temporais(y, sp_inicial, sp_final, e, t, tolerancia_rp, retornar_acomodacao=False):
+def calcular_indices_temporais(y, sp_inicial, sp_final, e, t, tolerancia_rp, retornar_acomodacao=False, retornar_subida=False):
     delta_sp = sp_final - sp_inicial
     if delta_sp != 0:
         if delta_sp > 0:
@@ -23,6 +23,7 @@ def calcular_indices_temporais(y, sp_inicial, sp_final, e, t, tolerancia_rp, ret
         t_acomodacao = t[idx_fora_banda[-1] + 1] - t[0]
         acomodou = True
 
+    subida_observada = True
     try:
         y10 = sp_inicial + 0.1 * delta_sp
         y90 = sp_inicial + 0.9 * delta_sp
@@ -36,11 +37,18 @@ def calcular_indices_temporais(y, sp_inicial, sp_final, e, t, tolerancia_rp, ret
             
         t_subida = t[idx90] - t[idx10]
     except IndexError:
-        t_subida = t[-1] - t[0]
+        # Penalidade finita explícita, NÃO uma medição de tempo de subida.
+        # Um horizonte completo é conservador e mantém o formato numérico do Score.
+        subida_observada = False
+        t_subida = (t[-1] - t[0]) + (t[1] - t[0])
         
     tamanho_cauda = max(1, int(len(y) * 0.05))
     y_cauda = np.mean(y[-tamanho_cauda:])
     erro_regime = np.abs(sp_final - y_cauda)
     
     resultado = (overshoot, t_acomodacao, t_subida, erro_regime)
-    return resultado + (acomodou,) if retornar_acomodacao else resultado
+    if retornar_acomodacao:
+        resultado += (acomodou,)
+    if retornar_subida:
+        resultado += (subida_observada,)
+    return resultado

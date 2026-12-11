@@ -1,11 +1,18 @@
 import control as ct
+import math
 
 def criar_controlador_pid(Kp, Ki, Kd, Ts):
+    if not all(math.isfinite(v) for v in (Kp, Ki, Kd, Ts)) or Ts <= 0:
+        raise ValueError("Ganhos e Ts devem ser finitos; Ts deve ser positivo.")
     P_cont = ct.tf([Kp], [1])
     I_cont = ct.tf([Ki], [1, 0])
 
     N = 10.0
     Tf = (Kd / (Kp * N)) if abs(Kp) > 0.001 else 0.01
+    # Tf tem de ser positivo; ganho derivativo de sinal incompatível com Kp
+    # não deve ser escondido por um limite mínimo de Tf.
+    if Kd and Tf <= 0:
+        raise ValueError("Constante de filtragem derivativa não positiva.")
     Tf = max(Tf, 0.001)
     D_cont = ct.tf([Kd, 0], [Tf, 1])
 

@@ -1,32 +1,14 @@
-# Ambientes Virtuais
 .venv/
 venv/
 env/
-
-# Arquivos temporarios e cache do Python
 __pycache__/
 *.pyc
-
-# Dados e Planilhas
-*.csv
-
-# Senhas e Configurações locais
+.pytest_cache/
 .env
-
-
-# Historicos e planilhas geradas
-historicos/
-exportacoes/
+.env.*
+!.env.example
+/historicos/
+/exportacoes/
+/relatorios/
 historico_planta_*.xlsx
 *.tmp.xlsx
-
-# Arquivos temporarios do Python
-__pycache__/
-*.pyc
-
-# Ambientes e configuracoes locais
-.venv/
-.env
-
-# Relatorios gerados automaticamente
-/relatorios/

@@ -42,6 +42,7 @@ def evaluate_pids_pdf(request: AvaliacaoRequest):
         dados = dados_para_pdf_api(request, resultado)
         dados["lista_indices_brutos"] = detalhes["lista_indices_brutos"]
         dados["pesos"] = detalhes["pesos"]
+        dados["lista_indices_normalizados"] = detalhes["lista_indices_normalizados"]
 
         figura = criar_figura_api(dados)
         pdf = gerar_relatorio_pdf_bytes(dados, figura=figura)

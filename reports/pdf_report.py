@@ -31,7 +31,7 @@ METRICAS = (
 METRICAS_EXTRAS = (
     "Overshoot_Seguranca", "Esforco_Maximo", "PV_Max", "PV_Min",
     "MV_Max", "MV_Min", "Segmentos_Completos", "Segmentos_Parciais",
-    "Segmentos_Sem_Acomodacao",
+    "Segmentos_Sem_Acomodacao", "Segmentos_Sem_Subida",
 )
 
 def _fontes():
@@ -394,7 +394,7 @@ def criar_figura_api(dados):
     ax1.step(primeiro["t_ensaio"], primeiro["sp_ensaio"],
              color="black", linestyle="--", label="Setpoint", where="post", linewidth=1.5)
     for pid, ind in zip(pids, brutos):
-        if ind.get("IAE", 1e6) >= 1e5:
+        if ind.get("status_simulacao") == "instavel":
             continue
         ax1.step(ind["t_ensaio"], ind["y_ensaio"], where="post", label=f"PID #{pid['id']}")
         ax2.step(ind["t_ensaio"], ind["u_ensaio"], where="post", label=f"PID #{pid['id']}")

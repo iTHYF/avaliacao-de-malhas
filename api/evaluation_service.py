@@ -2,6 +2,7 @@
 import logging
 
 from metrics.composite_indices import DecisorDeMetricas
+from metrics.ranking import avaliar_ranking
 from simulation.closed_loop_simulator import AvaliadorPID
 
 from storage.history_service import HistoryService
@@ -93,52 +94,13 @@ def avaliar_controladores(req: AvaliacaoRequest, *, retornar_detalhes: bool = Fa
         lista_indices_brutos.append(ind_brutos)
         lista_pids_dicts.append({"id": pid.id, "Kp": pid.Kp, "Ki": pid.Ki, "Kd": pid.Kd})
         
-    limites_metricas = {}
-    pids_validos_idx = []
-    
-    for i, res in enumerate(lista_indices_brutos):
-        if (res["IAE"] < 1e5 and
-            res["Overshoot_Seguranca"] <= req.limites.limite_overshoot and
-            res["Esforco_Maximo"] <= req.limites.limite_esforco and
-            res["PV_Max"] <= req.limites.f_op_max and
-            res["PV_Min"] >= req.limites.f_op_min and
-            res["MV_Max"] <= req.limites.l_mv_max and
-            res["MV_Min"] >= req.limites.l_mv_min):
-            pids_validos_idx.append(i)
+    ranking_interno, lista_indices_normalizados = avaliar_ranking(
+        lista_pids_dicts, lista_indices_brutos, pesos,
+        req.limites.limite_overshoot, req.limites.limite_esforco,
+        [req.limites.f_op_min, req.limites.f_op_max],
+        [req.limites.l_mv_min, req.limites.l_mv_max],
+    )
 
-    for metrica in decisor.nomes_indices:
-        if len(pids_validos_idx) > 0:
-            valores_limpos = [lista_indices_brutos[i][metrica] for i in pids_validos_idx]
-            limites_metricas[metrica] = {"min": min(valores_limpos), "max": max(valores_limpos)}
-        else:
-            limites_metricas[metrica] = {"min": 0, "max": 0}
-
-    ranking_interno = []
-    for idx, pid in enumerate(lista_pids_dicts):
-        ind_bruto = lista_indices_brutos[idx]
-        
-        if ind_bruto["IAE"] >= 1e5:
-            ranking_interno.append({**pid, "score": 1.0, "status": "Instável"})
-        elif ind_bruto["Overshoot_Seguranca"] > req.limites.limite_overshoot:
-            ranking_interno.append({**pid, "score": 1.0, "status": "Bloq. (Overshoot)"})
-        elif ind_bruto["Esforco_Maximo"] > req.limites.limite_esforco:
-            ranking_interno.append({**pid, "score": 1.0, "status": "Bloq. (Esforço)"})
-        elif ind_bruto["PV_Max"] > req.limites.f_op_max or ind_bruto["PV_Min"] < req.limites.f_op_min:
-            ranking_interno.append({**pid, "score": 1.0, "status": "Bloq. (Faixa Op.)"})
-        elif ind_bruto["MV_Max"] > req.limites.l_mv_max or ind_bruto["MV_Min"] < req.limites.l_mv_min:
-            ranking_interno.append({**pid, "score": 1.0, "status": "Bloq. (Saturação)"})
-        else:
-            score = 0.0
-            for metrica in decisor.nomes_indices:
-                val = ind_bruto[metrica]
-                vmin = limites_metricas[metrica]["min"]
-                vmax = limites_metricas[metrica]["max"]
-                norm = 0.0 if vmax == vmin else (val - vmin) / (vmax - vmin)
-                score += norm * pesos[metrica]
-            ranking_interno.append({**pid, "score": score, "status": "Aprovado"})
-            
-    ranking_interno.sort(key=lambda x: x["score"])
-    
     try:
         dados_historico = _montar_dados_historico(req, ranking_interno, lista_indices_brutos, pesos)
         HistoryService().salvar_avaliacao(dados_historico)
@@ -157,6 +119,7 @@ def avaliar_controladores(req: AvaliacaoRequest, *, retornar_detalhes: bool = Fa
             "lista_indices_brutos": lista_indices_brutos,
             "pesos": pesos,
             "ranking": ranking_interno,
+            "lista_indices_normalizados": lista_indices_normalizados,
         }
 
     return resposta

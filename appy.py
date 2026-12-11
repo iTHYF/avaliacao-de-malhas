@@ -2,6 +2,7 @@
 import numpy as np
 import matplotlib.pyplot as plt
 from metrics.composite_indices import DecisorDeMetricas
+from metrics.ranking import avaliar_ranking
 from simulation.closed_loop_simulator import AvaliadorPID
 from storage.history_service import HistoryService
 from storage.history_cli import consultar_historico
@@ -107,72 +108,13 @@ def executar_sistema():
         print("\n[Erro] O ranqueamento exige ao menos 2 PIDs para cálculo da normalização.")
         return
 
-    limites_metricas = {}
-    pids_validos_idx = []
+    ranking, lista_indices_normalizados = avaliar_ranking(
+        lista_pids, lista_indices_brutos, pesos, limite_overshoot,
+        limite_esforco, faixa_operacional, limites_mv
+    )
+    if not any(r["status"] == "Aprovado" for r in ranking):
+        print("\n[AVISO] Nenhum controlador aprovado; resultados e bloqueios serão exibidos.")
 
-    for i, res in enumerate(lista_indices_brutos):
-        if (res["IAE"] < 1e5 and
-            res["Overshoot_Seguranca"] <= limite_overshoot and
-            res["Esforco_Maximo"] <= limite_esforco and
-            res["PV_Max"] <= faixa_operacional[1] and
-            res["PV_Min"] >= faixa_operacional[0] and
-            res["MV_Max"] <= limites_mv[1] and
-            res["MV_Min"] >= limites_mv[0]):
-            pids_validos_idx.append(i)
-
-    if len(pids_validos_idx) == 0:
-        print("\n[Erro] Nenhum controlador passou pelas travas de segurança. Não é possível calcular o ranking.")
-        return
-
-    for metrica in decisor.nomes_indices:
-        valores_limpos = [lista_indices_brutos[i][metrica] for i in pids_validos_idx]
-        limites_metricas[metrica] = {"min": min(valores_limpos), "max": max(valores_limpos)}
-
-
-    lista_indices_normalizados = []
-    ranking = []
-    for idx, pid in enumerate(lista_pids):
-        ind_bruto = lista_indices_brutos[idx]
-        ind_norm = {}
-
-        if ind_bruto["IAE"] >= 1e5:
-            for metrica in decisor.nomes_indices:
-                ind_norm[metrica] = 1.0
-            ranking.append({**pid, "score": 1.0, "status": "Instável"})
-
-        elif ind_bruto["Overshoot_Seguranca"] > limite_overshoot:
-            for metrica in decisor.nomes_indices:
-                ind_norm[metrica] = 1.0
-            ranking.append({**pid, "score": 1.0, "status": "Bloq. (Overshoot)"})
-
-        elif ind_bruto["Esforco_Maximo"] > limite_esforco:
-            for metrica in decisor.nomes_indices:
-                ind_norm[metrica] = 1.0
-            ranking.append({**pid, "score": 1.0, "status": "Bloq. (Esforço)"})
-
-        elif ind_bruto["PV_Max"] > faixa_operacional[1] or ind_bruto["PV_Min"] < faixa_operacional[0]:
-            for metrica in decisor.nomes_indices:
-                ind_norm[metrica] = 1.0
-            ranking.append({**pid, "score": 1.0, "status": "Bloq. (Faixa Op.)"})
-
-        elif ind_bruto["MV_Max"] > limites_mv[1] or ind_bruto["MV_Min"] < limites_mv[0]:
-            for metrica in decisor.nomes_indices:
-                ind_norm[metrica] = 1.0
-            ranking.append({**pid, "score": 1.0, "status": "Bloq. (Saturação)"})
-
-        else:
-            score = 0.0
-            for metrica in decisor.nomes_indices:
-                val = ind_bruto[metrica]
-                vmin = limites_metricas[metrica]["min"]
-                vmax = limites_metricas[metrica]["max"]
-                norm = 0.0 if vmax == vmin else (val - vmin) / (vmax - vmin)
-                ind_norm[metrica] = norm
-                score += norm * pesos[metrica]
-            ranking.append({**pid, "score": score, "status": "Aprovado"})
-
-        lista_indices_normalizados.append(ind_norm)
-    
     dados_app = {
         "nome_malha": nome_malha, "var_controlada": var_controlada, 
         "var_manipulada": var_manipulada, "unidade_engenharia": unidade_engenharia,
@@ -212,14 +154,7 @@ def executar_sistema():
         for idx in range(qtd_pids):
             val_norm = lista_indices_normalizados[idx][metrica]
 
-            if (lista_indices_brutos[idx]["IAE"] >= 1e5 or
-                lista_indices_brutos[idx]["Overshoot_Seguranca"] > limite_overshoot or
-                lista_indices_brutos[idx]["Esforco_Maximo"] > limite_esforco or
-                lista_indices_brutos[idx]["PV_Max"] > faixa_operacional[1] or
-                lista_indices_brutos[idx]["PV_Min"] < faixa_operacional[0] or
-                lista_indices_brutos[idx]["MV_Max"] > limites_mv[1] or
-                lista_indices_brutos[idx]["MV_Min"] < limites_mv[0]):
-
+            if not any(r["id"] == lista_pids[idx]["id"] and r["status"] == "Aprovado" for r in ranking):
                 linha += f" {'1.00 (Max)':<12} |"
             else:
                 destaque = " (*)" if val_norm == 0.0 else ""
@@ -266,7 +201,7 @@ def executar_sistema():
              color='black', linestyle='--', label=f'Perfil de Setpoint', linewidth=2, where='post')
 
     for idx, pid in enumerate(lista_pids):
-        if lista_indices_brutos[idx]["IAE"] < 1e5:
+        if lista_indices_brutos[idx].get("status_simulacao") != "instavel":
             ax1.step(lista_indices_brutos[idx]["t_ensaio"], lista_indices_brutos[idx]["y_ensaio"],
                      label=f"PID #{pid['id']}", linewidth=2, where='post')
     ax1.set_title('Resposta do sistema com controladores PID e Alterações no SP (Malha Fechada)', fontsize=12, fontweight='bold')
@@ -276,7 +211,7 @@ def executar_sistema():
 
     ax2 = plt.subplot(2, 2, 2)
     for idx, pid in enumerate(lista_pids):
-        if lista_indices_brutos[idx]["IAE"] < 1e5:
+        if lista_indices_brutos[idx].get("status_simulacao") != "instavel":
             ax2.step(lista_indices_brutos[idx]["t_ensaio"], lista_indices_brutos[idx]["u_ensaio"],
                      label=f"PID #{pid['id']}", linewidth=2, where='post')
     ax2.set_title('Sinal de Controle / Esforço do Atuador: u(t)', fontsize=12, fontweight='bold')

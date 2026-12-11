@@ -1,5 +1,5 @@
 from enum import IntEnum
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from typing import List
 
 class TipoPlanta(IntEnum):
@@ -23,34 +23,42 @@ class MalhaInfo(BaseModel):
     responsavel_tecnico: str
 
 class LimitesOperacionais(BaseModel):
-    f_op_min: float
-    f_op_max: float
-    l_sp_min: float
-    l_sp_max: float
-    l_mv_min: float
-    l_mv_max: float
-    limite_overshoot: float
-    limite_esforco: float
+    f_op_min: float = Field(..., allow_inf_nan=False)
+    f_op_max: float = Field(..., allow_inf_nan=False)
+    l_sp_min: float = Field(..., allow_inf_nan=False)
+    l_sp_max: float = Field(..., allow_inf_nan=False)
+    l_mv_min: float = Field(..., allow_inf_nan=False)
+    l_mv_max: float = Field(..., allow_inf_nan=False)
+    limite_overshoot: float = Field(..., ge=0, allow_inf_nan=False)
+    limite_esforco: float = Field(..., gt=0, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def verificar_faixas(self):
+        for a, b in ((self.f_op_min, self.f_op_max), (self.l_sp_min, self.l_sp_max),
+                     (self.l_mv_min, self.l_mv_max)):
+            if not a < b:
+                raise ValueError("Os limites inferiores devem ser menores que os superiores.")
+        return self
 
 class PlantaFisica(BaseModel):
     tipo_planta: TipoPlanta
-    K: float
-    tau: float
-    zeta: float = 1.0
-    T: float
-    SP: float
-    MV0: float
+    K: float = Field(..., allow_inf_nan=False)
+    tau: float = Field(..., gt=0, allow_inf_nan=False)
+    zeta: float = Field(1.0, gt=0, allow_inf_nan=False)
+    T: float = Field(..., ge=0, allow_inf_nan=False)
+    SP: float = Field(..., allow_inf_nan=False)
+    MV0: float = Field(..., allow_inf_nan=False)
 
 class ConfiguracaoEnsaio(BaseModel):
-    amp_degrau: float
+    amp_degrau: float = Field(..., gt=0, allow_inf_nan=False)
     sentido_teste: SentidoTeste
-    t_estabilizacao: float
-    t_duracao_max: float = Field(..., gt=0.0)
+    t_estabilizacao: float = Field(..., ge=0, allow_inf_nan=False)
+    t_duracao_max: float = Field(..., gt=0.0, allow_inf_nan=False)
     criterio_parada: CriterioParada
     num_repeticoes: int = Field(1, ge=1)
-    intervalo_testes: float
-    tolerancia_rp: float = Field(..., ge=0.0)
-    tempo_amostragem: float = Field(..., gt=0.0)
+    intervalo_testes: float = Field(..., gt=0, allow_inf_nan=False)
+    tolerancia_rp: float = Field(..., gt=0.0, lt=100.0, allow_inf_nan=False)
+    tempo_amostragem: float = Field(..., gt=0.0, allow_inf_nan=False)
 
 class QuestionarioRestricoes(BaseModel):
     ov: int = Field(..., ge=1, le=3)
@@ -61,9 +69,9 @@ class QuestionarioRestricoes(BaseModel):
 
 class PIDConfig(BaseModel):
     id: int
-    Kp: float
-    Ki: float
-    Kd: float
+    Kp: float = Field(..., allow_inf_nan=False)
+    Ki: float = Field(..., allow_inf_nan=False)
+    Kd: float = Field(..., allow_inf_nan=False)
 
 class AvaliacaoRequest(BaseModel):
     malha: MalhaInfo
@@ -71,7 +79,14 @@ class AvaliacaoRequest(BaseModel):
     planta: PlantaFisica
     ensaio: ConfiguracaoEnsaio
     restricoes: QuestionarioRestricoes
-    controladores: List[PIDConfig]
+    controladores: List[PIDConfig] = Field(..., min_length=2)
+
+    @model_validator(mode="after")
+    def verificar_controladores(self):
+        ids = [pid.id for pid in self.controladores]
+        if len(set(ids)) != len(ids):
+            raise ValueError("Os IDs dos controladores devem ser únicos.")
+        return self
 
 class PIDRanking(BaseModel):
     id: int

@@ -1,5 +1,6 @@
 
 import numpy as np
+import math
 import control as ct
 from models.delay_models import obter_atraso_discreto
 from tests.setpoint_test import gerar_sp_desvio
@@ -10,6 +11,13 @@ from metrics.oscillation_indices import calcular_indices_oscilacao
 
 class AvaliadorPID:
     def __init__(self, K, tau, T, setpoint, Ts, tipo_planta=1, zeta=1.0, t_duracao=5000.0, amp_degrau=0.1, t_estab=300.0, int_testes=5.0, tolerancia_rp=0.02, sentido_teste=3, criterio_parada=2, MV0=None):
+        if not all(math.isfinite(v) for v in (K, tau, T, setpoint, Ts, zeta, t_duracao,
+                                               amp_degrau, t_estab, int_testes, tolerancia_rp)):
+            raise ValueError("Parâmetros da planta e do ensaio devem ser finitos.")
+        if tau <= 0 or Ts <= 0 or T < 0 or t_duracao <= 0 or t_estab < 0 or int_testes <= 0:
+            raise ValueError("Tau, Ts, duração e intervalo devem ser positivos; atraso e estabilização não negativos.")
+        if amp_degrau <= 0 or not 0 < tolerancia_rp < 1 or (tipo_planta == 2 and zeta <= 0):
+            raise ValueError("Amplitude, tolerância (fração entre 0 e 1) e amortecimento devem ser válidos.")
         self.K = K
         self.tau = tau
         self.T = T
@@ -92,6 +100,7 @@ class AvaliadorPID:
             "Segmentos_Completos": 0,
             "Segmentos_Parciais": len(self.segmentos),
             "Segmentos_Sem_Acomodacao": 0,
+            "Segmentos_Sem_Subida": 0,
             "t_ensaio": self.t_ensaio.copy(),
             "sp_ensaio": self.sp_ensaio.copy(),
             "y_ensaio": np.full(self.t_ensaio.shape, np.nan),
@@ -100,6 +109,8 @@ class AvaliadorPID:
         return resultado
 
     def calcular_indices(self, Kp, Ki, Kd, num_repeticoes=1):
+        if not isinstance(num_repeticoes, (int, np.integer)) or num_repeticoes < 1:
+            raise ValueError("num_repeticoes deve ser um inteiro positivo.")
         controlador_disc, PI_disc = criar_controlador_pid(Kp, Ki, Kd, self.Ts)
         planta_disc_sem_atraso = ct.sample_system(self.planta_cont_sem_atraso, self.Ts, method='zoh')
         atraso_disc = obter_atraso_discreto(self.T, self.Ts)
@@ -111,6 +122,12 @@ class AvaliadorPID:
         PI_ss = ct.ss(PI_disc)
 
         sys_feedback = ct.feedback(planta_ss, controlador_ss)
+        # Estabilidade linear discreta, independente da escala da PV/MV.
+        # Não substitui uma análise de robustez nem detecta toda instabilidade
+        # interna em realizações não mínimas.
+        polos = ct.poles(sys_feedback)
+        if not np.all(np.isfinite(polos)) or np.any(np.abs(polos) >= 1.0):
+            return self._resultado_instavel()
         malha_y = PI_ss * sys_feedback
 
         sys_feedback_u = ct.feedback(1, controlador_ss * planta_ss)
@@ -130,8 +147,11 @@ class AvaliadorPID:
         segmentos_efetivos = self.segmentos
         idx_parada = len(self.t_ensaio)
         sem_acomodacao_total = 0
+        sem_subida_total = 0
 
-        for rep in range(num_repeticoes):
+        # Sem ruído, cada repetição produziria a mesma resposta: simular uma vez.
+        # A interface num_repeticoes é preservada para compatibilidade.
+        for rep in range(1):
             try:
                 _, y_desvio = ct.forced_response(malha_y, self.t_ensaio, U=self.sp_desvio)
                 _, u_desvio = ct.forced_response(malha_u, self.t_ensaio, U=self.sp_desvio)
@@ -140,8 +160,7 @@ class AvaliadorPID:
                 raise RuntimeError("Falha de execução da simulação PID; verificar biblioteca ou código.") from exc
 
             if (not np.all(np.isfinite(y_desvio)) or
-                not np.all(np.isfinite(u_desvio)) or
-                np.max(np.abs(y_desvio)) > 100):
+                not np.all(np.isfinite(u_desvio))):
                 return self._resultado_instavel()
 
             PV0 = self.setpoint
@@ -173,11 +192,9 @@ class AvaliadorPID:
                 if efetivo["fim"] - efetivo["inicio"] < 2:
                     continue
                 if efetivo["fim"] < seg["fim"]:
-
-                    efetivo["completo"] = (
-                        self.criterio_parada == 1 and
-                        idx_parada < len(self.t_ensaio)
-                    )
+                    # A parada antecipada não transforma uma janela parcial
+                    # em completa; preserve o critério original.
+                    efetivo["completo"] = False
                 segmentos_efetivos.append(efetivo)
             segmentos_completos = [seg for seg in segmentos_efetivos if seg["completo"]]
             if not segmentos_completos:
@@ -201,10 +218,12 @@ class AvaliadorPID:
                 if not seg["completo"]:
                     continue
 
-                overshoot, t_acomodacao, t_subida, erro_regime, acomodou = calcular_indices_temporais(
+                overshoot, t_acomodacao, t_subida, erro_regime, acomodou, subida_observada = calcular_indices_temporais(
                     y_seg, seg["sp_inicial"], sp_final, e_seg,
-                    t_seg, self.tolerancia_rp, retornar_acomodacao=True
+                    t_seg, self.tolerancia_rp, retornar_acomodacao=True, retornar_subida=True
                 )
+                if not subida_observada:
+                    sem_subida_total += 1
                 if not acomodou:
                     sem_acomodacao_total += 1
                 var_saida, var_controle, cruzamentos = calcular_indices_oscilacao(
@@ -227,16 +246,18 @@ class AvaliadorPID:
             y_ensaio_acumulado += y_abs
             u_ensaio_acumulado += u_abs
 
-        divisor = num_repeticoes * len(segmentos_completos)
+        divisor = len(segmentos_completos)
         resultado_medio = {k: v / divisor for k, v in total_indices.items()}
         resultado_medio["Overshoot_Seguranca"] = overshoot_seguranca
         resultado_medio["Segmentos_Completos"] = len(segmentos_completos)
         resultado_medio["Segmentos_Parciais"] = sum(not seg["completo"] for seg in segmentos_efetivos)
         resultado_medio["status_simulacao"] = "ok"
-        resultado_medio["Segmentos_Sem_Acomodacao"] = sem_acomodacao_total // num_repeticoes
+        resultado_medio["Segmentos_Sem_Acomodacao"] = sem_acomodacao_total
+        resultado_medio["Segmentos_Sem_Subida"] = sem_subida_total
+        resultado_medio["Repeticoes_Identicas_Otimizadas"] = num_repeticoes
 
-        y_medio = y_ensaio_acumulado / num_repeticoes
-        u_medio = u_ensaio_acumulado / num_repeticoes
+        y_medio = y_ensaio_acumulado
+        u_medio = u_ensaio_acumulado
 
         resultado_medio["t_ensaio"] = self.t_ensaio[:idx_parada]
         resultado_medio["y_ensaio"] = y_medio[:idx_parada]
